@@ -655,6 +655,7 @@ const CAT_LABEL = {social:'Social',daily:'Daily Wins',exclusive:'Special',partne
 const ADMIN2_URL = 'https://wtaqrahiqjfkdfcrbetn.supabase.co/functions/v1/admin-pro4';
 const ADMIN3_URL = 'https://wtaqrahiqjfkdfcrbetn.supabase.co/functions/v1/admin-users';
 const ADMIN4_URL = 'https://wtaqrahiqjfkdfcrbetn.supabase.co/functions/v1/admin-refs';
+const ADMIN5_URL = 'https://wtaqrahiqjfkdfcrbetn.supabase.co/functions/v1/admin-wd';
 const TASK_URL = 'https://wtaqrahiqjfkdfcrbetn.supabase.co/functions/v1/task-hub';
 const REF_URL = 'https://wtaqrahiqjfkdfcrbetn.supabase.co/functions/v1/refer-v3';
 const BOT_APP_LINK = 'https://t.me/mineearnx_bot/mineearn';
@@ -3308,34 +3309,7 @@ async function handleWithdraw(){
 async function renderAdminWd(){
   const box = document.getElementById('adminWd');
   if(!box) return;
-  let rows = [];
-  try{ const r = await api('adminList', {}, WD_URL); rows = r.rows || []; }catch(e){ box.textContent = e.message; return; }
-  const open = rows.filter(r=>r.status==='pending'||r.status==='approved');
-  if(!open.length){ box.innerHTML = '<div style="color:var(--muted);text-align:center;padding:12px;">No open requests.</div>'; return; }
-  window.__wdRows = {}; open.forEach(r=>{ window.__wdRows[r.id]=r; });
-  box.innerHTML = open.map(r=>{
-    const btns = r.status==='pending'
-      ? '<button class="action btn-start" onclick="adminSet('+r.id+',\'approved\')">Approve</button>'
-      : '<button class="action btn-start" onclick="adminSet('+r.id+',\'paid\')">Mark Paid</button>';
-    return '<div class="wd-item"><div class="wd-top"><span>#'+r.id+' • '+Number(r.amount).toLocaleString()+' coins</span><span>'+esc(r.status)+'</span></div>'
-      +'<div class="wd-sub">User '+esc(r.telegram_id)+' • '+esc(r.method)+' • send $'+((r.net||0)*RATE).toFixed(4)+'</div>'
-      +'<div class="wd-sub" style="word-break:break-all;user-select:all;">'+esc(r.wallet_address)+'</div>'
-      +'<button class="copy-btn" onclick="copyAddr('+r.id+')">📋 Copy address</button>'
-      +'<div style="margin-top:10px;display:flex;flex-direction:column;gap:8px;">'+btns
-      +'<button class="action" style="background:#3a2230;color:#ff8a8a;" onclick="adminSet('+r.id+',\'rejected\')">Reject (refund)</button>'
-      +'<button class="action" style="background:#2a2f45;color:#c7cce0;" onclick="adminSet('+r.id+',\'cancelled\')">Cancel (refund)</button></div></div>';
-  }).join('');
-}
-async function adminSet(id, status){
-  let txid = '';
-  if(status==='paid'){
-    txid = (await appPrompt('Paste the transaction ID (TXID) of the payment.','Mark as paid','TXID')) || '';
-    if(!txid.trim()) return;
-  } else if(!(await appConfirm('Set request #'+id+' to '+status+'?','Yes','Cancel','Confirm','❓'))) return;
-  try{
-    await api('adminSet', { id, status, txid }, WD_URL);
-  }catch(e){ alert(e.message); }
-  renderAdminWd();
+  box.innerHTML = '<button class="action btn-start" onclick="ADM.tab=\'wd\';admOpen()">Open withdrawals in the Admin panel</button>';
 }
 
 async function loadTasks(){
@@ -3659,13 +3633,14 @@ function admClose(){ admEnsure().classList.remove('open'); }
 function admShell(inner){
   const t = (k,l)=>'<button class="'+(ADM.tab===k?'on':'')+'" onclick="admTab(\''+k+'\')">'+l+'</button>';
   admEnsure().innerHTML = '<div class="adm-head"><h1>Admin panel</h1><button class="tk-btn o" onclick="admClose()">✕ Close</button></div>'
-    + '<div class="adm-tabs">'+t('stats','Stats')+t('users','Users')+t('announce','Announce')+t('games','Games')+t('ips','IPs')+t('refs','Referrals')+t('settings','Settings')+t('log','Log')+'</div>'
+    + '<div class="adm-tabs">'+t('stats','Stats')+t('users','Users')+t('wd','Withdraw')+t('announce','Announce')+t('games','Games')+t('ips','IPs')+t('refs','Referrals')+t('settings','Settings')+t('log','Log')+'</div>'
     + '<div id="admBody">'+inner+'</div>';
 }
 function admTab(k){
   ADM.tab = k;
   if(k==='stats') admStats();
   else if(k==='users') admUsers();
+  else if(k==='wd') admWd();
   else if(k==='announce') admAnnounce();
   else if(k==='games') admGames();
   else if(k==='ips') admIps();
@@ -3798,6 +3773,116 @@ async function admToggleBan(id, ban, from){
   try{ await api('userBan', { id, banned:ban }, ADMIN3_URL); }catch(e){ alert(e.message); return; }
   if(from==='ips') admIps(); else admProfile(id);
 }
+// ===== Admin: Withdrawals =====
+const ADM_W = { status:'pending', q:'', page:1, cur:null };
+const WD_ST = { pending:'Pending', approved:'Approved', paid:'Paid', rejected:'Rejected', cancelled:'Cancelled' };
+function wdWho(w){ return esc(w.username ? '@'+w.username : (w.name || 'ID '+w.tg)); }
+function wdStatus(s){ const c = s==='paid'?'ok':(s==='pending'||s==='approved')?'in':'sp'; return '<span class="au-st '+c+'">'+esc(WD_ST[s]||s)+'</span>'; }
+function wdMeth(m){ return m==='TON' ? 'TON' : 'USDT BEP20'; }
+function wdDate(t){ return String(t||'').replace('T',' ').slice(0,16)+' UTC'; }
+function wdUsd(c){ c=Number(c||0); const w=Math.floor(c/100000); let f=String(c%100000).padStart(5,'0').replace(/0+$/,''); if(f.length<2) f=f.padEnd(2,'0'); return '$'+w+'.'+f; }
+function wdSendTxt(w){ return w.method==='TON' ? (w.send ? w.send+' TON' : 'TON price unavailable') : '$'+w.send; }
+function wdPriceLine(p){
+  if(!p) return '<div class="tk-meta" style="color:#ff8a8a;">⚠️ TON price unavailable right now, so TON amounts cannot be shown. Tap Refresh to try again.</div>';
+  return '<div class="tk-meta">TON price: $'+p.usd+' · '+esc(p.src)+' · '+new Date(p.at).toLocaleTimeString()+(p.stale?' <b style="color:#ff8a8a;">⚠️ OLD price, tap Refresh before paying</b>':'')+'</div>';
+}
+let ADM_WTM = null;
+function wdSearchInput(el){ ADM_W.q = el.value; ADM_W.page = 1; clearTimeout(ADM_WTM); ADM_WTM = setTimeout(()=>admWd(true), 450); }
+function wdFilter(s){ ADM_W.status = s; ADM_W.page = 1; admWd(); }
+function wdPage(n){ ADM_W.page = n; admWd(); }
+async function admWd(keepFocus){
+  if(typeof keepFocus !== 'boolean') keepFocus = false;
+  if(!document.getElementById('wdList')){
+    admShell('<div class="au-search"><i>🔍</i><input id="wdQ" placeholder="Search @username, ID or #" value="'+esc(ADM_W.q)+'" oninput="wdSearchInput(this)"></div><div id="wdChips"></div><div id="wdList"><div class="tk-empty">Loading...</div></div>');
+  }
+  try{
+    const r = await api('wdList', { status:ADM_W.status, q:ADM_W.q, page:ADM_W.page }, ADMIN5_URL);
+    ADM_W.page = r.page;
+    const c = r.counts, F = (k,l,n)=>'<span class="au-chip'+(ADM_W.status===k?' on':'')+'" onclick="wdFilter(\''+k+'\')">'+l+' '+n+'</span>';
+    document.getElementById('wdChips').innerHTML = '<div class="au-chips">'+F('','All',c.all)+F('pending','Pending',c.pending)+F('approved','Approved',c.approved)+F('paid','Paid',c.paid)+F('rejected','Rejected',c.rejected)+F('cancelled','Cancelled',c.cancelled)+'</div>'
+      + wdPriceLine(r.price)
+      + '<div class="au-cnt"><span>'+(r.total?('Showing '+((r.page-1)*12+1)+'–'+Math.min(r.total,r.page*12)+' of '+r.total):'No withdrawals')+'</span><span><a style="color:#ffd700;" onclick="admWd()">↻ Refresh</a> · <a style="color:#ffd700;" onclick="wdThanks()">✏️ Thank-you message</a></span></div>';
+    const list = document.getElementById('wdList');
+    if(!r.rows.length){ list.innerHTML = '<div class="tk-empty">No withdrawals found.</div>'; return; }
+    let pg = '';
+    if(r.pages > 1){
+      const nums = []; for(let i=1;i<=r.pages;i++){ if(i===1||i===r.pages||Math.abs(i-r.page)<=1) nums.push(i); else if(nums[nums.length-1]!=='…') nums.push('…'); }
+      pg = '<div class="au-pg"><span onclick="wdPage('+Math.max(1,r.page-1)+')">‹</span>'+nums.map(n=>n==='…'?'<span class="dots">…</span>':'<span class="'+(n===r.page?'on':'')+'" onclick="wdPage('+n+')">'+n+'</span>').join('')+'<span onclick="wdPage('+Math.min(r.pages,r.page+1)+')">›</span></div>';
+    }
+    list.innerHTML = r.rows.map(w=>{
+      const send = w.method==='TON' ? (w.send ? esc(w.send)+' TON <small style="color:var(--muted);">≈ $'+esc(w.usd)+'</small>' : '<small>price unavailable</small>') : '$'+esc(w.send);
+      return '<div class="au-card" onclick="wdOpen('+w.id+')"><div class="au-r1"><div class="au-nm"><b>'+wdWho(w)+'</b><small>ID '+esc(w.tg)+' · #'+w.id+'</small></div>'+wdStatus(w.status)+'</div>'
+        + '<div style="margin-top:7px;font-size:12px;word-break:break-all;color:var(--muted);">'+wdMeth(w.method)+' · '+esc(w.wallet)+'</div>'
+        + '<div class="au-r2"><div class="au-m"><small>Withdrawal</small><b>'+admNum(w.amount)+'</b></div><div class="au-m"><small>Amount to send</small><b>'+send+'</b></div></div>'
+        + '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><button class="copy-btn" onclick="event.stopPropagation();copyText(\''+esc(w.wallet)+'\',this)">📋 Copy address</button>'+(w.send?'<button class="copy-btn" onclick="event.stopPropagation();copyText(\''+esc(w.send)+'\',this)">📋 Copy amount</button>':'')+'<span class="tk-meta" style="margin:6px 0 0 auto;">'+wdDate(w.at)+'</span></div></div>';
+    }).join('') + pg;
+    if(keepFocus){ const el = document.getElementById('wdQ'); if(el){ el.focus(); const n = el.value.length; try{ el.setSelectionRange(n,n); }catch(e){} } }
+  }catch(e){ const l = document.getElementById('wdList'); if(l) l.innerHTML = '<div class="tk-empty">'+esc(e.message)+'</div>'; }
+}
+async function wdOpen(id){
+  admShell('<div class="tk-empty">Loading...</div>');
+  try{
+    const r = await api('wdDetail', { id }, ADMIN5_URL);
+    const w = r.w; ADM_W.cur = w;
+    const ton = w.method==='TON';
+    const big = ton ? (w.send ? esc(w.send)+' TON' : '—') : '$'+esc(w.send);
+    const sub = ton ? (w.send ? '≈ $'+esc(w.usd)+' USD' : 'TON price unavailable') : 'USDT BEP20 · send exactly this in USD';
+    const pct = w.amount ? (w.fee*100/w.amount).toFixed(1).replace(/\.0$/,'') : '0';
+    const row = (a,b)=>'<div class="adm-row"><span>'+a+'</span><b style="text-align:right;word-break:break-all;">'+b+'</b></div>';
+    let h = '<div class="au-back" onclick="admWd()">‹ Back to withdrawals</div>'
+      + '<div class="au-hero"><h2>'+wdWho(w)+'</h2><small>'+(w.username?'@'+esc(w.username):'no username')+' · ID '+esc(w.tg)+'</small><div style="margin-top:6px;">'+wdStatus(w.status)+'</div>'
+      + '<div class="au-usd" style="margin-top:10px;">Amount to send ('+wdMeth(w.method)+')</div><div class="au-bal">'+big+'</div><div class="au-usd">'+sub+'</div></div>';
+    if(ton) h += '<div style="margin:0 2px 8px;">'+wdPriceLine(r.price)+'</div>';
+    h += '<div class="au-acts"><button onclick="copyText(\''+(w.send||'')+'\',this)"'+(w.send?'':' disabled')+'>📋 Amount</button><button onclick="copyText(ADM_W.cur.wallet,this)">📋 Wallet</button><button onclick="copyText(String(ADM_W.cur.id),this)">📋 ID</button></div>';
+    h += '<div class="au-sec"><h3>Payment summary</h3>'
+      + row('Username', w.username?'@'+esc(w.username):'none')+row('Telegram ID', esc(w.tg))+row('Withdrawal ID','#'+w.id)+row('Payment method', wdMeth(w.method))
+      + row('Wallet address', esc(w.wallet))
+      + row('Gross withdrawal', admNum(w.amount)+' coins · '+wdUsd(w.amount))
+      + row('Application fee ('+pct+'%)', '− '+admNum(w.fee)+' coins · '+wdUsd(w.fee))
+      + row('Net payout to user', admNum(w.net)+' coins · '+wdUsd(w.net))
+      + row('Actual amount to send', big)
+      + (ton ? row('USD equivalent', w.send?'$'+esc(w.usd):'—') : '')
+      + row('Request date', wdDate(w.at)) + row('Status', esc(WD_ST[w.status]||w.status))
+      + (w.txid ? row('TXID', esc(w.txid)) : '')
+      + row('User balance now', admNum(r.balance)+' coins'+(r.banned?' · SUSPENDED':''))
+      + '<div class="tk-meta" style="margin-top:6px;">The blockchain network fee is separate and is not included above.</div></div>';
+    if(w.status==='pending') h += '<div class="au-acts"><button class="g" onclick="wdDo(\'approved\')">✅ Approve</button><button class="rd" onclick="wdDo(\'rejected\')">❌ Reject (refund)</button><button class="o" onclick="wdDo(\'cancelled\')">Cancel (refund)</button></div>';
+    else if(w.status==='approved') h += '<div class="au-acts"><button class="g" onclick="wdDo(\'paid\')">💸 Mark as Paid</button><button class="rd" onclick="wdDo(\'rejected\')">❌ Reject (refund)</button><button class="o" onclick="wdDo(\'cancelled\')">Cancel (refund)</button></div>';
+    h += '<div class="au-sec"><h3>History</h3>'+(r.history.length ? r.history.map(x=>'<div class="adm-log"><b>'+esc(x.action)+'</b> • '+esc(wdDate(x.at))+'<br>'+esc(x.details||'')+'</div>').join('') : '<div class="tk-meta">No actions yet.</div>')+'</div>';
+    document.getElementById('admBody').innerHTML = h;
+  }catch(e){ document.getElementById('admBody').innerHTML = '<div class="au-back" onclick="admWd()">‹ Back to withdrawals</div><div class="tk-empty">'+esc(e.message)+'</div>'; }
+}
+async function wdDo(st){
+  const w = ADM_W.cur; if(!w) return;
+  let txid = '', reason = '';
+  if(st==='approved'){
+    if(!(await appConfirm('Approve withdrawal #'+w.id+'?','Approve','Cancel','Confirm','✅'))) return;
+  } else if(st==='paid'){
+    if(w.method==='TON' && !w.send){ alert('The TON price is unavailable, so I cannot show the amount to send. Go back, tap Refresh, then try again.'); return; }
+    txid = ((await appPrompt('Send exactly '+wdSendTxt(w)+' to:\n'+w.wallet+'\n\nThen paste the transaction hash (TXID) here.','Mark as paid','Transaction hash')) || '').trim();
+    if(!txid) return;
+    if(!(await appConfirm('Mark #'+w.id+' as PAID?\n\nAmount: '+wdSendTxt(w)+'\nTXID: '+txid+'\n\nThe payout message with a View TX button will be sent to the user and to the payouts channel. This cannot be undone.','Yes, paid','Cancel','Confirm payment','💸'))) return;
+  } else {
+    reason = ((await appPrompt('Write the reason (the user will see it). '+admNum(w.amount)+' coins will be refunded to the user.',(st==='rejected'?'Reject':'Cancel')+' #'+w.id,'Reason')) || '').trim();
+    if(reason.length<3){ alert('A reason is required.'); return; }
+    if(!(await appConfirm((st==='rejected'?'Reject':'Cancel')+' #'+w.id+' and refund '+admNum(w.amount)+' coins?','Yes','Back','Confirm','❓'))) return;
+  }
+  try{
+    const r = await api('wdAct', { id:w.id, status:st, txid, reason }, ADMIN5_URL);
+    let t = 'Withdrawal #'+w.id+' is now '+st+'.';
+    if(st==='paid') t += '\nUser message: '+(r.sent.user?'sent':'NOT delivered (the user may have blocked the bot)')+'\nChannel message: '+(r.sent.channel?'sent':'NOT sent (check the bot is admin in the channel)');
+    else t += r.sent.user ? '\nThe user was notified.' : '\nThe user could not be notified.';
+    appDialog({title:'Done', text:t, icon:OKBIG});
+  }catch(e){ alert(e.message); }
+  wdOpen(w.id);
+}
+async function wdThanks(){
+  let cur = '';
+  try{ cur = (await api('thanksGet', {}, ADMIN5_URL)).text.replace(/\n/g,' '); }catch(e){ alert(e.message); return; }
+  const t = await appPrompt('This line is added to the payout message that the USER receives (the channel message does not have it).','Thank-you message','Message',cur);
+  if(t===null) return;
+  try{ await api('thanksSet', { text:String(t) }, ADMIN5_URL); appDialog({title:'Saved',text:'The new message will be used for the next payouts.',icon:OKBIG}); }catch(e){ alert(e.message); }
+}
 async function admRefs(){
   admShell('<div class="tk-empty">Loading...</div>');
   try{
@@ -3903,7 +3988,7 @@ async function admGames(){
   }catch(e){ document.getElementById('admBody').innerHTML = '<div class="tk-empty">'+esc(e.message)+'</div>'; }
 }
 const ADM_FIELDS = [
- ['Money & withdrawals',[['adReward','Coins per Mine reward (1-500)'],['wdMin','Minimum withdrawal in coins'],['wdFee','Withdrawal fee percent (0-30)']]],
+ ['Money & withdrawals',[['adReward','Gold Mining: coins PER AD (1-500). 2 ads per collect = double this'],['wdMin','Minimum withdrawal in coins'],['wdFee','Withdrawal fee percent (0-30)']]],
  ['Mining',[['mineAds','Ads per collect (1-5)'],['mineSessions','Collects per slot per day (1-20)'],['mineAdMax','Mining ads per day, all mines together (1-500)'],['mineMin','Slot countdown minutes (1-240)']]],
  ['Chest Rush (Mine tab)',[['agmCoins','Full reward when the ad is tapped (coins, 1-100)'],['agmBase','Reward without a tap (coins, 0 = same as full)'],['agmAds','Ads per collect (1-5)'],['agmSessions','Collects per chest per day (1-20)'],['agmAdMax','Ads per day, all chests together (1-500)'],['agmMin','Chest countdown minutes (1-240)']]],
  ['Bonuses',[['welcome','Welcome bonus for new users, coins (0 = off)'],['refWd','Referral withdrawal bonus, coins (0 = off)']]],
