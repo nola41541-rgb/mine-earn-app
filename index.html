@@ -20,6 +20,7 @@
    openLink:function(l){post('web_app_open_link',{url:l});},openTelegramLink:function(l){post('web_app_open_tg_link',{path_full:String(l).replace(/^https?:\/\/t\.me/,'')});},
    HapticFeedback:{impactOccurred:n,notificationOccurred:n,selectionChanged:n}}};
  }
+ window.__tgShim=shim;
  saveH();
  window.__tgReady=new Promise(function(res){
   var done=false; function fin(){ if(done) return; done=true; if(!(window.Telegram&&window.Telegram.WebApp)) shim(); res(); }
@@ -647,6 +648,7 @@ let MINE_ADS = 2, MINE_AD_MAX = 50;
 let selectedMethod = 'USDT_BEP20';
 
 function getTelegramUser(){
+  if(!(window.Telegram && window.Telegram.WebApp) && window.__tgShim){ try{ window.__tgShim(); }catch(e){} }
   if(window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initDataUnsafe && window.Telegram.WebApp.initDataUnsafe.user){
     return window.Telegram.WebApp.initDataUnsafe.user;
   }
