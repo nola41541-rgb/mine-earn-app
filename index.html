@@ -4,10 +4,32 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>MineEarn</title>
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script>
+/* Never freeze if telegram.org is blocked: load it async, give it 3.5s, else use a built-in fallback */
+(function(){
+ function saveH(){ try{ var h=location.hash||''; if(h.indexOf('tgWebAppData')>-1) sessionStorage.setItem('me_tghash',h); }catch(e){} }
+ function getH(){ var h=location.hash||''; if(h.indexOf('tgWebAppData')<0){ try{ h=sessionStorage.getItem('me_tghash')||h; }catch(e){} } return h.replace(/^#/,''); }
+ function shim(){
+  var p=new URLSearchParams(getH()), idata=p.get('tgWebAppData')||'', q=new URLSearchParams(idata), u={};
+  q.forEach(function(v,k){ if(k==='user'||k==='chat'||k==='receiver'){ try{u[k]=JSON.parse(v);}catch(e){} } else u[k]=v; });
+  function post(t,d){ try{ if(window.TelegramWebviewProxy&&window.TelegramWebviewProxy.postEvent) window.TelegramWebviewProxy.postEvent(t,JSON.stringify(d||{})); else if(window.parent!==window) window.parent.postMessage(JSON.stringify({eventType:t,eventData:d||{}}),'*'); }catch(e){} }
+  function n(){}
+  window.Telegram={WebApp:{initData:idata,initDataUnsafe:u,version:p.get('tgWebAppVersion')||'6.0',platform:p.get('tgWebAppPlatform')||'unknown',colorScheme:'dark',themeParams:{},isExpanded:true,isFallback:true,
+   ready:function(){post('web_app_ready');},expand:function(){post('web_app_expand');},close:function(){post('web_app_close');},
+   onEvent:n,offEvent:n,setHeaderColor:n,setBackgroundColor:n,enableClosingConfirmation:n,disableClosingConfirmation:n,disableVerticalSwipes:n,enableVerticalSwipes:n,
+   openLink:function(l){post('web_app_open_link',{url:l});},openTelegramLink:function(l){post('web_app_open_tg_link',{path_full:String(l).replace(/^https?:\/\/t\.me/,'')});},
+   HapticFeedback:{impactOccurred:n,notificationOccurred:n,selectionChanged:n}}};
+ }
+ saveH();
+ window.__tgReady=new Promise(function(res){
+  var done=false; function fin(){ if(done) return; done=true; if(!(window.Telegram&&window.Telegram.WebApp)) shim(); res(); }
+  var sc=document.createElement('script'); sc.src='https://telegram.org/js/telegram-web-app.js'; sc.onload=fin; sc.onerror=fin; document.head.appendChild(sc);
+  setTimeout(fin,3500);
+ });
+})();
+</script>
 <script async src="https://sad.adsgram.ai/js/sad.min.js"></script>
 <script async src='//libtl.com/sdk.js' data-zone='12030270' data-sdk='show_12030270'></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 
 
@@ -586,7 +608,6 @@ SPL.t = setInterval(()=>{ SPL.pct = Math.min(92, SPL.pct + Math.max(0.35,(92-SPL
 function splashFinish(){ return new Promise(r=>{ clearInterval(SPL.t); SPL.pct = 100; splashPaint(); setTimeout(r, 500); }); }
 const SUPABASE_URL = 'https://wtaqrahiqjfkdfcrbetn.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Ind0YXFyYWhpcWpma2RmY3JiZXRuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk4NDgwMjMsImV4cCI6MjEwNTQyNDAyM30.2DcbBtWcrbWYOAgyanz9-CsFdoK6Ynwu-CMn9w9bZcc';
-const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 const CHECK_MEMBERSHIP_URL = 'https://wtaqrahiqjfkdfcrbetn.supabase.co/functions/v1/gate-check';
 const CHANNELS_TO_JOIN = [
@@ -677,6 +698,7 @@ async function checkMembership(){
       body: JSON.stringify({ initData })
     });
     const data = await res.json();
+    window.__banned = !!(data && data.ok && data.banned);
     window.lastGateInfo = data.ok ? (data.joined ? 'joined' : 'not joined yet') : (data.error || 'could not check');
     return !!(data.ok && data.joined);
   }catch(e){
@@ -684,6 +706,18 @@ async function checkMembership(){
     window.lastGateInfo = 'network error, try again';
     return false;
   }
+}
+
+function renderSuspended(){
+  const nav = document.querySelector('.bottom-nav, .tabbar, nav'); if(nav) nav.style.display = 'none';
+  document.getElementById('app').innerHTML = `
+    <div class="gate-screen">
+      <div class="gate-icon">🚫</div>
+      <div class="gate-title">Account suspended</div>
+      <div class="gate-sub">Your MineEarn account has been suspended, so you cannot use the app right now. If you think this is a mistake, please contact support.</div>
+      <a class="gate-channel-btn" href="${SUPPORT_LINK}" target="_blank"><span class="lnkb"></span>Contact support</a>
+    </div>
+  `;
 }
 
 function renderGate(){
@@ -706,6 +740,7 @@ async function handleVerify(){
   const errBox = document.getElementById('gateError');
   errBox.textContent = 'Checking...';
   const ok = await checkMembership();
+  if(window.__banned){ renderSuspended(); return; }
   if(ok){
     startApp(); prefetchAll();
   } else {
@@ -3633,7 +3668,7 @@ function admClose(){ admEnsure().classList.remove('open'); }
 function admShell(inner){
   const t = (k,l)=>'<button class="'+(ADM.tab===k?'on':'')+'" onclick="admTab(\''+k+'\')">'+l+'</button>';
   admEnsure().innerHTML = '<div class="adm-head"><h1>Admin panel</h1><button class="tk-btn o" onclick="admClose()">✕ Close</button></div>'
-    + '<div class="adm-tabs">'+t('stats','Stats')+t('users','Users')+t('wd','Withdraw')+t('announce','Announce')+t('games','Games')+t('ips','IPs')+t('refs','Referrals')+t('settings','Settings')+t('log','Log')+'</div>'
+    + '<div class="adm-tabs">'+t('stats','Stats')+t('users','Users')+t('wd','Withdraw')+t('announce','Announce')+t('games','Games')+t('ips','IPs')+t('refs','Referrals')+t('countries','Countries')+t('settings','Settings')+t('log','Log')+'</div>'
     + '<div id="admBody">'+inner+'</div>';
 }
 function admTab(k){
@@ -3645,6 +3680,7 @@ function admTab(k){
   else if(k==='games') admGames();
   else if(k==='ips') admIps();
   else if(k==='refs') admRefs();
+  else if(k==='countries') admCountries();
   else if(k==='settings') admSettings();
   else admLog();
 }
@@ -3674,7 +3710,9 @@ async function admStats(){
 }
 const ADM_UQ = { q:'', filter:'all', sort:'today', page:1 };
 function admWho(u){ return esc(u.name || (u.username ? '@'+u.username : 'Name not seen yet')); }
-function admSub(u){ return esc((u.username ? '@'+u.username : 'no username')+' · ID '+u.id); }
+function ccFlag(c){ c=String(c||'').toUpperCase(); if(!/^[A-Z]{2}$/.test(c)) return ''; return String.fromCodePoint.apply(null,[...c].map(x=>127397+x.charCodeAt(0))); }
+function ccName(c){ try{ return new Intl.DisplayNames(['en'],{type:'region'}).of(String(c).toUpperCase())||c; }catch(e){ return c; } }
+function admSub(u){ return esc((u.country?ccFlag(u.country)+' '+u.country+' · ':'')+(u.username ? '@'+u.username : 'no username')+' · ID '+u.id); }
 function admAgo(ms){
   if(!ms) return 'never';
   const m = Math.floor((Date.now()-ms)/60000);
@@ -3684,6 +3722,7 @@ function admAgo(ms){
 }
 function admStatus(u){
   if(u.banned) return '<span class="au-st sp">Suspended</span>';
+  if(u.joined===false) return '<span class="au-st in">Not joined</span>';
   return u.active ? '<span class="au-st ok">Active</span>' : '<span class="au-st in">Inactive · '+admAgo(u.seenMs)+'</span>';
 }
 let ADM_UT = null;
@@ -3700,7 +3739,8 @@ async function admUsers(keepFocus){
     const r = await api('userSearch', { q:ADM_UQ.q, filter:ADM_UQ.filter, sort:ADM_UQ.sort, page:ADM_UQ.page }, ADMIN3_URL);
     ADM_UQ.page = r.page;
     const c = r.counts, F = (k,l,n)=>'<span class="au-chip'+(ADM_UQ.filter===k?' on':'')+'" onclick="admFilter(\''+k+'\')">'+l+' '+n+'</span>';
-    document.getElementById('admChips').innerHTML = '<div class="au-chips">'+F('all','All',c.all)+F('active','Active',c.active)+F('inactive','Inactive',c.inactive)+F('suspended','Suspended',c.suspended)+F('new','New today',c.fresh)+'</div>'
+    document.getElementById('admChips').innerHTML = '<div class="au-chips">'+F('all','All',c.all)+F('active','Active',c.active)+F('inactive','Inactive',c.inactive)+F('suspended','Suspended',c.suspended)+F('new','New today',c.fresh)+F('joined','Joined channels',c.joined)+F('notjoined','Not joined',c.notjoined)+'</div>'
+      + '<div class="tk-meta" style="margin:2px 2px 6px;"><a style="color:#ffd700;" onclick="admOpenOnly()">🧹 Remove users who only opened the app</a></div>'
       + '<div class="au-cnt"><span>'+(r.total?('Showing '+((r.page-1)*10+1)+'–'+Math.min(r.total,r.page*10)+' of '+r.total):'No users')+'</span><select onchange="admSort(this.value)"><option value="today"'+(ADM_UQ.sort==='today'?' selected':'')+'>Most earned today</option><option value="balance"'+(ADM_UQ.sort==='balance'?' selected':'')+'>Highest balance</option><option value="joined"'+(ADM_UQ.sort==='joined'?' selected':'')+'>Newest</option><option value="seen"'+(ADM_UQ.sort==='seen'?' selected':'')+'>Last seen</option></select></div>';
     const list = document.getElementById('admList');
     if(!r.rows.length){ list.innerHTML = '<div class="tk-empty">No users found.</div>'; return; }
@@ -3725,7 +3765,7 @@ async function admProfile(id){
     const st = r.banned ? '<span class="au-st sp">Suspended</span>' : (r.active ? '<span class="au-st ok">Active · seen '+admAgo(seenMs)+'</span>' : '<span class="au-st in">Inactive · seen '+admAgo(seenMs)+'</span>');
     const person = p=>p ? esc((p.name||'')+(p.username?' @'+p.username:'')||'ID '+p.id)+' · ID '+esc(p.id) : '-';
     let h = '<div class="au-back" onclick="admUsers()">‹ Back to users</div>'
-      + '<div class="au-hero"><div class="au-av big">'+esc((r.name||r.username||'?').slice(0,1).toUpperCase())+'</div><h2>'+nm+'</h2><small>'+(r.username?'@'+esc(r.username):'no username')+' · ID '+esc(r.id)+'</small><div style="margin-top:6px;">'+st+'</div>'
+      + '<div class="au-hero"><div class="au-av big">'+esc((r.name||r.username||'?').slice(0,1).toUpperCase())+'</div><h2>'+nm+'</h2><small>'+(r.username?'@'+esc(r.username):'no username')+' · ID '+esc(r.id)+'</small>'+(r.country?'<small>'+ccFlag(r.country)+' '+esc(ccName(r.country))+'</small>':'')+'<div style="margin-top:6px;">'+st+'</div>'
       + '<div class="au-bal">'+admNum(r.balance)+' coins</div><div class="au-usd">≈ '+admUsd(r.balance)+' · Joined '+esc(String(r.joined||'').slice(0,10))+'</div></div>'
       + '<div class="au-acts"><button class="g" onclick="admAddCoins(1)">＋ Add coins</button><button class="o" onclick="admAddCoins(-1)">－ Deduct</button><button class="o" onclick="admMsgUser()">✉️ Message</button><button class="'+(r.banned?'o':'rd')+'" onclick="admToggleBan(\''+r.id+'\','+(!r.banned)+',\'profile\')">'+(r.banned?'✅ Reactivate':'🚫 Suspend')+'</button></div>'
       + '<div class="au-sec"><h3>Account</h3><div class="adm-row"><span>Invited by</span><b style="text-align:right;">'+person(r.inviter)+'</b></div><div class="adm-row"><span>Referrals</span><b>'+r.friendsCount+' friends</b></div><div class="adm-row"><span>Tasks completed</span><b>'+r.tasks+'</b></div><div class="adm-row"><span>Earned today</span><b>+'+admNum(r.todayNet)+' coins</b></div>'
@@ -3763,14 +3803,22 @@ async function admAddCoins(sign){
 }
 async function admMsgUser(){
   const u = ADM.prof; if(!u) return;
-  const t = await appPrompt('Message for '+(u.name||u.username||u.id)+' (sent from the bot, up to 1000 characters)','Message user','Write your message');
+  const t = await appPrompt('Message for '+(u.name||u.username||u.id)+' (sent from the bot, up to 1000 characters)','Message user','Write your message','',true);
   if(t===null || !String(t).trim()) return;
   if(!(await appConfirm('Send this message?\n\n'+String(t).trim(),'Send','Cancel','Send message','✉️'))) return;
   try{ await api('userMessage', { id:u.id, text:String(t).trim() }, ADMIN3_URL); appDialog({title:'Sent',text:'Your message was delivered.',icon:OKBIG}); }catch(e){ alert(e.message); }
 }
 async function admToggleBan(id, ban, from){
-  if(!(await appConfirm((ban?'Suspend':'Reactivate')+' user '+id+'?'+(ban?'\n\nA suspended user cannot earn coins or request withdrawals.':''),'Yes','Cancel','Confirm','🚫'))) return;
-  try{ await api('userBan', { id, banned:ban }, ADMIN3_URL); }catch(e){ alert(e.message); return; }
+  let reason = '';
+  if(ban){
+    const r = await appPrompt('Why is this account suspended? The user will see your reason in a bot message and a "Contact support" button. Leave empty to use the default reason.','Suspend '+id,'Reason (optional)','',true);
+    if(r===null) return;
+    reason = String(r).trim();
+  }
+  if(!(await appConfirm((ban?'Suspend':'Reactivate')+' user '+id+'?'+(ban?'\n\nThey will see "Account suspended" when they open the app, and get a bot message.':'\n\nThey will get a bot message saying they can use the app again.'),'Yes','Cancel','Confirm','🚫'))) return;
+  let res;
+  try{ res = await api('userBan', { id, banned:ban, reason }, ADMIN3_URL); }catch(e){ alert(e.message); return; }
+  appDialog({title:ban?'Suspended':'Reactivated', text:(ban?'Account suspended.':'Account reactivated.')+'\n'+(res.sent?'The user was notified in the bot.':'The user could NOT be messaged (they may have blocked the bot or never pressed Start). The suspension still works.'), icon:OKBIG});
   if(from==='ips') admIps(); else admProfile(id);
 }
 // ===== Admin: Withdrawals =====
@@ -3834,6 +3882,7 @@ async function wdOpen(id){
       + '<div class="au-usd" style="margin-top:10px;">Amount to send ('+wdMeth(w.method)+')</div><div class="au-bal">'+big+'</div><div class="au-usd">'+sub+'</div></div>';
     if(ton) h += '<div style="margin:0 2px 8px;">'+wdPriceLine(r.price)+'</div>';
     h += '<div class="au-acts"><button onclick="copyText(\''+(w.send||'')+'\',this)"'+(w.send?'':' disabled')+'>📋 Amount</button><button onclick="copyText(ADM_W.cur.wallet,this)">📋 Wallet</button><button onclick="copyText(String(ADM_W.cur.id),this)">📋 ID</button></div>';
+    if(w.status==='approved') h += '<div class="au-acts"><button class="g" onclick="wdTrust()"'+((ton && !w.send)?' disabled':'')+'>💼 Pay in Trust Wallet</button></div>';
     h += '<div class="au-sec"><h3>Payment summary</h3>'
       + row('Username', w.username?'@'+esc(w.username):'none')+row('Telegram ID', esc(w.tg))+row('Withdrawal ID','#'+w.id)+row('Payment method', wdMeth(w.method))
       + row('Wallet address', esc(w.wallet))
@@ -3852,6 +3901,26 @@ async function wdOpen(id){
     document.getElementById('admBody').innerHTML = h;
   }catch(e){ document.getElementById('admBody').innerHTML = '<div class="au-back" onclick="admWd()">‹ Back to withdrawals</div><div class="tk-empty">'+esc(e.message)+'</div>'; }
 }
+function wdTrustUrl(w){
+  const base = 'https://link.trustwallet.com/send?';
+  const to = '&address='+encodeURIComponent(w.wallet)+'&amount='+encodeURIComponent(w.send);
+  return w.method==='TON' ? base+'coin=607'+to : base+'coin=20000714&token_id=0x55d398326f99059fF775485246999027B3197955'+to;
+}
+async function wdTrust(){
+  const w = ADM_W.cur; if(!w || !w.send) return;
+  if(!(await appConfirm('Trust Wallet will open with:\n\nSend: '+wdSendTxt(w)+'\nTo: '+w.wallet+'\n\nCheck that the coin, address and amount in Trust Wallet are exactly these, then confirm there. After it is sent, copy the transaction ID in Trust Wallet and come back here to tap Mark as Paid.','Open Trust Wallet','Cancel','Pay in Trust Wallet','💼'))) return;
+  const u = wdTrustUrl(w);
+  try{ if(window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.openLink) window.Telegram.WebApp.openLink(u); else window.open(u,'_blank'); }catch(e){ window.open(u,'_blank'); }
+}
+async function wdClip(){
+  let c = '';
+  try{
+    const W = window.Telegram && window.Telegram.WebApp;
+    if(W && W.readTextFromClipboard) c = await new Promise(r=>{ let d=false; try{ W.readTextFromClipboard(t=>{ d=true; r(t||''); }); }catch(e){ r(''); } setTimeout(()=>{ if(!d) r(''); },1500); });
+    else if(navigator.clipboard && navigator.clipboard.readText) c = await navigator.clipboard.readText();
+  }catch(e){}
+  return String(c||'').trim();
+}
 async function wdDo(st){
   const w = ADM_W.cur; if(!w) return;
   let txid = '', reason = '';
@@ -3859,11 +3928,13 @@ async function wdDo(st){
     if(!(await appConfirm('Approve withdrawal #'+w.id+'?','Approve','Cancel','Confirm','✅'))) return;
   } else if(st==='paid'){
     if(w.method==='TON' && !w.send){ alert('The TON price is unavailable, so I cannot show the amount to send. Go back, tap Refresh, then try again.'); return; }
-    txid = ((await appPrompt('Send exactly '+wdSendTxt(w)+' to:\n'+w.wallet+'\n\nThen paste the transaction hash (TXID) here.','Mark as paid','Transaction hash')) || '').trim();
+    const clip = await wdClip();
+    const okc = w.method==='TON' ? /^[A-Za-z0-9_\-+\/=]{40,70}$/.test(clip) : /^0x[a-fA-F0-9]{64}$/.test(clip);
+    txid = ((await appPrompt((okc?'I found a transaction ID that you copied and filled it in below. Check it is the right one.\n\n':'')+'Amount sent: '+wdSendTxt(w)+'\nTo: '+w.wallet+'\n\nPaste the transaction ID (TXID) here if it is empty.','Mark as paid','Transaction hash',okc?clip:'',true)) || '').trim();
     if(!txid) return;
     if(!(await appConfirm('Mark #'+w.id+' as PAID?\n\nAmount: '+wdSendTxt(w)+'\nTXID: '+txid+'\n\nThe payout message with a View TX button will be sent to the user and to the payouts channel. This cannot be undone.','Yes, paid','Cancel','Confirm payment','💸'))) return;
   } else {
-    reason = ((await appPrompt('Write the reason (the user will see it). '+admNum(w.amount)+' coins will be refunded to the user.',(st==='rejected'?'Reject':'Cancel')+' #'+w.id,'Reason')) || '').trim();
+    reason = ((await appPrompt('Write the reason (the user will see it). '+admNum(w.amount)+' coins will be refunded to the user.',(st==='rejected'?'Reject':'Cancel')+' #'+w.id,'Reason','',true)) || '').trim();
     if(reason.length<3){ alert('A reason is required.'); return; }
     if(!(await appConfirm((st==='rejected'?'Reject':'Cancel')+' #'+w.id+' and refund '+admNum(w.amount)+' coins?','Yes','Back','Confirm','❓'))) return;
   }
@@ -3879,9 +3950,39 @@ async function wdDo(st){
 async function wdThanks(){
   let cur = '';
   try{ cur = (await api('thanksGet', {}, ADMIN5_URL)).text.replace(/\n/g,' '); }catch(e){ alert(e.message); return; }
-  const t = await appPrompt('This line is added to the payout message that the USER receives (the channel message does not have it).','Thank-you message','Message',cur);
+  const t = await appPrompt('This line is added to the payout message that the USER receives (the channel message does not have it).','Thank-you message','Message',cur,true);
   if(t===null) return;
   try{ await api('thanksSet', { text:String(t) }, ADMIN5_URL); appDialog({title:'Saved',text:'The new message will be used for the next payouts.',icon:OKBIG}); }catch(e){ alert(e.message); }
+}
+async function admOpenOnly(){
+  try{
+    const r = await api('openOnlyPreview', {}, ADMIN4_URL);
+    if(!r.total){ appDialog({title:'Nothing to remove',text:'No account matches: every account either joined the channels, has coins, has friends, or has activity.',icon:OKBIG}); return; }
+    if(!(await appConfirm(r.total+' accounts only opened the app.\n\nThey have NOT joined the channels, have 0 coins, no friends and no activity or withdrawals. Their records will be deleted. If one of them comes back later, a new account is created.\n\nSuspended users, users who joined, and anyone who opened the app in the last hour are never touched.\n\nDelete them now?','Delete','Cancel','Remove empty users','🧹'))) return;
+    let done = 0, rem = 1;
+    for(let i=0;i<10 && rem>0;i++){ const x = await api('openOnlyApply', {}, ADMIN4_URL); done += x.done; rem = x.remaining; if(!x.done) break; }
+    appDialog({title:'Done',text:'Removed '+done+' accounts.',icon:OKBIG});
+  }catch(e){ alert(e.message); }
+  admUsers();
+}
+async function admCountries(){
+  admShell('<div class="tk-empty">Loading...</div>');
+  try{
+    const r = await api('countryStats', {}, ADMIN4_URL);
+    const known = r.rows.reduce((a,x)=>a+x.n,0), max = r.rows.length ? r.rows[0].n : 1;
+    let h = '<div class="wallet-box" style="line-height:1.5;margin-bottom:10px;"><b>'+admNum(known)+'</b> of '+admNum(r.total)+' users have a known country.'+(r.unknown?' '+admNum(r.unknown)+' could not be found (no saved IP).':'')+'</div>';
+    if(r.missing) h += '<button class="action btn-collect" style="margin-bottom:12px;" onclick="admCountryFill()">🌍 Find countries for '+admNum(r.missing)+' users</button>';
+    h += r.rows.length ? r.rows.map(x=>'<div class="au-sec"><div class="adm-row"><b>'+ccFlag(x.code)+' '+esc(ccName(x.code))+'</b><b style="color:#ffd34d">'+admNum(x.n)+' · '+Math.round(x.n*100/Math.max(1,known))+'%</b></div><div style="height:6px;border-radius:4px;background:rgba(255,255,255,.1);margin-top:6px;"><div style="height:6px;border-radius:4px;background:#ffd34d;width:'+Math.max(3,Math.round(x.n*100/max))+'%;"></div></div></div>').join('') : '<div class="tk-empty">No countries yet. Tap the button above.</div>';
+    document.getElementById('admBody').innerHTML = h;
+  }catch(e){ document.getElementById('admBody').innerHTML = '<div class="tk-empty">'+esc(e.message)+'<br><br>If it says a column is missing, run the new SQL step first.</div>'; }
+}
+async function admCountryFill(){
+  let rem = 1, found = 0;
+  try{
+    for(let i=0;i<30 && rem>0;i++){ const x = await api('countryFill', {}, ADMIN4_URL); found += x.done; rem = x.remaining; if(!x.done) break; }
+  }catch(e){ alert(e.message); }
+  if(rem>0) appDialog({title:'Partly done',text:'Found '+found+' countries. '+rem+' are left. Tap the button again to continue.',icon:'⚠️'});
+  admCountries();
 }
 async function admRefs(){
   admShell('<div class="tk-empty">Loading...</div>');
@@ -4462,10 +4563,10 @@ function appDialog(o){
     document.body.appendChild(d);
   });
 }
-function appPrompt(text,title,ph,def){
+function appPrompt(text,title,ph,def,big){
   return new Promise(res=>{
     const d=document.createElement('div'); d.className='dlg-back';
-    d.innerHTML='<div class="dlg"><div class="dlg-ic">✏️</div><div class="dlg-t">'+esc(title||'Enter value')+'</div><div class="dlg-m" style="margin-bottom:12px;">'+esc(text||'')+'</div><input class="form-input dlg-in" style="width:100%;margin-bottom:14px;text-align:center;" placeholder="'+esc(ph||'')+'" value="'+esc(def||'')+'"><button class="dlg-ok">OK</button><button class="dlg-no">Cancel</button></div>';
+    d.innerHTML='<div class="dlg"><div class="dlg-ic">✏️</div><div class="dlg-t">'+esc(title||'Enter value')+'</div><div class="dlg-m" style="margin-bottom:12px;">'+esc(text||'')+'</div>'+(big?'<textarea class="form-input dlg-in" rows="7" style="width:100%;min-height:170px;margin-bottom:14px;text-align:left;resize:vertical;line-height:1.45;font-size:15px;font-family:inherit;" placeholder="'+esc(ph||'')+'">'+esc(def||'')+'</textarea>':'<input class="form-input dlg-in" style="width:100%;margin-bottom:14px;text-align:center;" placeholder="'+esc(ph||'')+'" value="'+esc(def||'')+'">')+'<button class="dlg-ok">OK</button><button class="dlg-no">Cancel</button></div>';
     const done=v=>{ try{d.remove();}catch(e){} res(v); };
     d.querySelector('.dlg-ok').onclick=()=>done(d.querySelector('.dlg-in').value);
     d.querySelector('.dlg-no').onclick=()=>done(null);
@@ -4707,8 +4808,11 @@ async function startApp(){
 }
 
 async function init(){
+  try{ await window.__tgReady; }catch(e){}
+  try{ if(window.Telegram && window.Telegram.WebApp){ window.Telegram.WebApp.ready(); window.Telegram.WebApp.expand(); } }catch(e){}
   try{ const fl = await api('flags', {}, FLAGS_URL); REVIEW = !!fl.review; }catch(e){}
   const joined = REVIEW ? true : await checkMembership();
+  if(window.__banned){ await splashFinish(); renderSuspended(); return; }
   if(joined){
     startApp(); prefetchAll();
   } else {
