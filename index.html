@@ -4619,9 +4619,10 @@ async function startApp(){
     document.getElementById('app').innerHTML = '<div style="text-align:center;padding:40px 16px;color:#ff6b6b;">Could not load your data: '+(e && e.message ? e.message : 'unknown error')+'<br><br>Please close and reopen the app from Telegram.</div>';
     return;
   }
-  const name = TG_USER ? (TG_USER.first_name||'') + (TG_USER.last_name?(' '+TG_USER.last_name):'') : 'Guest';
-  const username = TG_USER && TG_USER.username ? '@'+TG_USER.username : '';
-  const photo = TG_USER && TG_USER.photo_url ? '<img src="'+TG_USER.photo_url+'">' : '⛏️';
+  const TGU = getTelegramUser() || TG_USER;
+  const name = TGU ? (TGU.first_name||'') + (TGU.last_name?(' '+TGU.last_name):'') : 'Guest';
+  const username = TGU && TGU.username ? '@'+TGU.username : '';
+  const photo = TGU && TGU.photo_url ? '<img src="'+TGU.photo_url+'">' : '⛏️';
 
   const paymentBox = IS_OWNER ? '' : `
     <div class="wallet-box">
