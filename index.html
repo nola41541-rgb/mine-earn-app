@@ -679,10 +679,14 @@ const ADMIN2_URL = 'https://wtaqrahiqjfkdfcrbetn.supabase.co/functions/v1/admin-
 const ADMIN3_URL = 'https://wtaqrahiqjfkdfcrbetn.supabase.co/functions/v1/admin-users';
 const ADMIN4_URL = 'https://wtaqrahiqjfkdfcrbetn.supabase.co/functions/v1/admin-refs';
 const ADMIN5_URL = 'https://wtaqrahiqjfkdfcrbetn.supabase.co/functions/v1/admin-wd';
+const PROMO_URL = 'https://wtaqrahiqjfkdfcrbetn.supabase.co/functions/v1/promo-hub';
+const ADMIN_PROMO_URL = 'https://wtaqrahiqjfkdfcrbetn.supabase.co/functions/v1/admin-promo';
 const TASK_URL = 'https://wtaqrahiqjfkdfcrbetn.supabase.co/functions/v1/task-hub';
 const REF_URL = 'https://wtaqrahiqjfkdfcrbetn.supabase.co/functions/v1/refer-v3';
 const BOT_APP_LINK = 'https://t.me/mineearnx_bot/mineearn';
-function myRefLink(){ return BOT_APP_LINK + '?startapp=' + TG_ID; }
+function realTgId(){ const u = getTelegramUser(); return (u && u.id) ? String(u.id) : ''; }
+function myRefLink(){ const id = realTgId(); return id ? (BOT_APP_LINK + '?startapp=' + id) : ''; }
+const REF_NEED_TG = 'Please close and reopen the app from Telegram to get your invite link.';
 const IS_OWNER = TG_ID === OWNER_TG_ID;
 let state = null;
 
@@ -882,7 +886,7 @@ async function handleCollect(i){
 }
 
 // ===================== GAMES =====================
-const GAMES_URL = SUPABASE_URL + '/functions/v1/games-v9';
+const GAMES_URL = SUPABASE_URL + '/functions/v1/games-v10';
 const GAME_THUMBS = {
 snake:'<svg viewBox="0 0 160 124" preserveAspectRatio="xMidYMid slice"><defs><pattern id="ckS" width="32" height="32" patternUnits="userSpaceOnUse"><rect width="32" height="32" fill="#1f7a4c"/><rect width="16" height="16" fill="#26925a"/><rect x="16" y="16" width="16" height="16" fill="#26925a"/></pattern></defs><rect width="160" height="124" fill="url(#ckS)"/><g fill="#7ee85a" stroke="#2f9d3e" stroke-width="1.5"><circle cx="24" cy="84" r="9"/><circle cx="42" cy="84" r="9"/><circle cx="60" cy="84" r="9"/><circle cx="60" cy="66" r="9"/><circle cx="78" cy="66" r="9"/><circle cx="96" cy="66" r="9"/></g><circle cx="114" cy="66" r="11" fill="#9bf26c" stroke="#2f9d3e" stroke-width="1.5"/><circle cx="117" cy="61" r="3.5" fill="#fff"/><circle cx="117" cy="71" r="3.5" fill="#fff"/><circle cx="118" cy="61" r="1.6" fill="#111"/><circle cx="118" cy="71" r="1.6" fill="#111"/><path d="M125 66h10m0 0l4-3m-4 3l4 3" stroke="#ff4d4d" stroke-width="2" fill="none"/><circle cx="118" cy="26" r="11" fill="#ff4d4d"/><circle cx="114" cy="23" r="3" fill="rgba(255,255,255,0.5)"/><path d="M118 15c2-6 7-8 10-7-1 5-5 8-10 7z" fill="#9be36b"/></svg>',
 runner:'<svg viewBox="0 0 160 124" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="skR" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4aa8ff"/><stop offset="1" stop-color="#cfeaff"/></linearGradient></defs><rect width="160" height="124" fill="#2f9a5b"/><rect width="160" height="38" fill="url(#skR)"/><polygon points="72,38 88,38 158,124 2,124" fill="#4b4f63"/><path d="M76 38L50 124M84 38L110 124" stroke="rgba(255,255,255,0.6)" stroke-width="1.5"/><rect x="92" y="70" width="22" height="9" rx="2" fill="#ff9f1a"/><rect x="40" y="58" width="16" height="22" rx="2" fill="#c0392b"/><rect x="43" y="63" width="10" height="5" fill="#ffd86b"/><ellipse cx="80" cy="116" rx="12" ry="3.5" fill="rgba(0,0,0,0.3)"/><path d="M75 108v7M85 108v7" stroke="#2b3a67" stroke-width="5" stroke-linecap="round"/><rect x="69" y="86" width="22" height="24" rx="7" fill="#e24b4b"/><rect x="73" y="90" width="14" height="14" rx="3" fill="#2f6fe0"/><path d="M68 90l-3 14M92 90l3 14" stroke="#e24b4b" stroke-width="5" stroke-linecap="round"/><circle cx="80" cy="79" r="8" fill="#2a1b14"/></svg>',
@@ -1021,7 +1025,7 @@ function lockSwipes(on){
 async function startGame(id){
   if(G && !G.over) return;
   let r;
-  try{ r = await api('gameStart', { game:id }, GAMES_URL); }catch(e){ alert(e.message); renderPlay(); return; }
+  try{ r = await api('gameStart', { game:id }, GAMES_URL); }catch(e){ warnPop(e.message); renderPlay(); return; }
   ensureGameOverlay();
   G = { id, token:r.token, over:false, timer:null, capped:false };
   gEl('gQuitBtn').textContent = '✕ Quit';
@@ -2595,7 +2599,7 @@ const API_TTL = { myHistory:60, gamesStatus:60, gamePending:60, refInfo:180, log
   richStatus:90, agStatus:90, mtStatus:90, gigaStatus:90, ocStatus:90, axStatus:90 };
 const API_DROP = {
   gameStart:['gamesStatus','gamePending'], gameFinish:['gamesStatus','gamePending'], gameClaim:['gamesStatus','gamePending'], gameAttemptAd:['gamePending'], gameAdConfirm:['gamePending'],
-  taskClaim:['taskList'], taskOpen:['taskList'], withdraw:['history','wdConfig'], loginClaim:['loginStatus'], refJoin:['refInfo'],
+  taskClaim:['taskList'], taskOpen:['taskList'], withdraw:['history','wdConfig'], loginClaim:['loginStatus'], refJoin:['refInfo'], promoRedeem:['myHistory','history'],
   richClaim:['richStatus'], agClaim:['agStatus'], mtClaim:['mtStatus'], gigaClaim:['gigaStatus'], ocClaim:['ocStatus'], axClaim:['axStatus']
 };
 const API_ALL = { adminSet:1, settingsSet:1, adminCreate:1, userAdjust:1, userBan:1 };
@@ -3267,7 +3271,7 @@ async function loadHistory(){
   try{ const r = await api('history', {}, WD_URL); return r.rows || []; }catch(e){ return []; }
 }
 
-const EARN_LABELS = { game:'🎮 Game reward', ad_reward:'⛏️ Gold Mining', agmine_ad:'💎 Chest Rush', rich_ad:'🎁 Treasure Hunt', ag_ad:'🎬 AdsGram ad', mt_ad:'🎬 Monetag ad', giga_ad:'🎬 GigaPub ad', oc_ad:'🎬 OnClicka ad', adx_ad:'🎬 Adexium ad', task:'✅ Task', login_bonus:'📅 Daily login', ref_join:'👥 Friend joined', ref_paid:'👥 Referral bonus', ref_withdraw:'💸 Referral withdrew', welcome:'🎁 Welcome bonus', mining:'⛏️ Mining', admin_adjust:'🎁 Bonus' };
+const EARN_LABELS = { game:'🎮 Game reward', ad_reward:'⛏️ Gold Mining', agmine_ad:'💎 Chest Rush', rich_ad:'🎁 Treasure Hunt', ag_ad:'🎬 AdsGram ad', mt_ad:'🎬 Monetag ad', giga_ad:'🎬 GigaPub ad', oc_ad:'🎬 OnClicka ad', adx_ad:'🎬 Adexium ad', task:'✅ Task', login_bonus:'📅 Daily login', ref_join:'👥 Friend joined', ref_paid:'👥 Referral bonus', ref_withdraw:'💸 Referral withdrew', welcome:'🎁 Welcome bonus', promo:'🎁 Promo code', mining:'⛏️ Mining', admin_adjust:'🎁 Bonus' };
 function openSh(id){ const e = document.getElementById(id); if(e) e.classList.add('open'); }
 function closeSh(id){ const e = document.getElementById(id); if(e) e.classList.remove('open'); }
 function shBg(ev, el){ if(ev.target===el || (ev.target.closest && ev.target.closest('.earn-card'))) el.classList.remove('open'); }
@@ -3670,7 +3674,7 @@ function admClose(){ admEnsure().classList.remove('open'); }
 function admShell(inner){
   const t = (k,l)=>'<button class="'+(ADM.tab===k?'on':'')+'" onclick="admTab(\''+k+'\')">'+l+'</button>';
   admEnsure().innerHTML = '<div class="adm-head"><h1>Admin panel</h1><button class="tk-btn o" onclick="admClose()">✕ Close</button></div>'
-    + '<div class="adm-tabs">'+t('stats','Stats')+t('users','Users')+t('wd','Withdraw')+t('announce','Announce')+t('games','Games')+t('ips','IPs')+t('refs','Referrals')+t('countries','Countries')+t('settings','Settings')+t('log','Log')+'</div>'
+    + '<div class="adm-tabs">'+t('stats','Stats')+t('users','Users')+t('wd','Withdraw')+t('announce','Announce')+t('games','Games')+t('ips','IPs')+t('refs','Referrals')+t('countries','Countries')+t('promo','Promo')+t('settings','Settings')+t('log','Log')+'</div>'
     + '<div id="admBody">'+inner+'</div>';
 }
 function admTab(k){
@@ -3683,6 +3687,7 @@ function admTab(k){
   else if(k==='ips') admIps();
   else if(k==='refs') admRefs();
   else if(k==='countries') admCountries();
+  else if(k==='promo') admPromo();
   else if(k==='settings') admSettings();
   else admLog();
 }
@@ -3967,6 +3972,63 @@ async function admOpenOnly(){
   }catch(e){ alert(e.message); }
   admUsers();
 }
+
+// ---- Promo codes ----
+let PROMO_BUSY = false;
+async function redeemPromo(){
+  if(PROMO_BUSY) return;
+  const inp = document.getElementById('promoCode'), btn = document.getElementById('promoBtn');
+  const code = ((inp && inp.value) || '').trim();
+  if(!code){ warnPop('Type your promo code first.'); return; }
+  PROMO_BUSY = true; if(btn){ btn.disabled = true; btn.textContent = 'Checking…'; }
+  try{
+    const r = await api('promoRedeem', { code }, PROMO_URL);
+    if(inp) inp.value = '';
+    if(typeof r.balance === 'number'){ state.balance = r.balance; try{ render(); }catch(e){} }
+    closeSh('shPromo');
+    appDialog({title:'Code redeemed', text:'+'+Number(r.coins).toLocaleString('en-US')+' coins were added to your balance.', icon:OKBIG});
+  }catch(e){ warnPop(e.message); }
+  PROMO_BUSY = false; if(btn){ btn.disabled = false; btn.textContent = '🎁 Redeem'; }
+}
+async function admPromo(){
+  admShell('<div class="tk-empty">Loading...</div>');
+  try{
+    const r = await api('promoList', {}, ADMIN_PROMO_URL);
+    const f = (id,l,ph,extra)=>'<div class="form-group"><label class="form-label">'+l+'</label><input id="'+id+'" class="form-input" '+(extra||'type="number" inputmode="numeric"')+' placeholder="'+ph+'"></div>';
+    let h = '<div class="au-sec"><h3>New promo code</h3>'
+      + f('pmCode','Code (letters and numbers, no spaces)','e.g. WELCOME500','type="text" maxlength="24" autocomplete="off" autocapitalize="characters"')
+      + f('pmCoins','Coins per person','e.g. 500') + f('pmMax','How many people can use it','e.g. 100') + f('pmDays','Expires after how many days (empty = never)','e.g. 7')
+      + '<button class="action btn-collect" onclick="admPromoCreate()">➕ Create code</button></div>';
+    h += r.rows.length ? r.rows.map(x=>{
+      const full = x.used>=x.max, st = !x.active ? 'Paused' : x.expired ? 'Expired' : full ? 'Fully used' : 'Active';
+      const left = x.expires && !x.expired ? ' · ends '+esc(String(x.expires).slice(0,10)) : '';
+      return '<div class="au-sec"><div class="adm-row"><b>'+esc(x.code)+'</b><b style="color:#ffd34d">'+admNum(x.coins)+' coins</b></div>'
+        + '<div class="tk-meta" style="margin:4px 0 8px;">'+st+' · used '+admNum(x.used)+' of '+admNum(x.max)+left+'</div>'
+        + '<div class="tk-actions" style="flex-wrap:wrap;"><button class="tk-btn '+(x.active?'o':'f')+'" style="padding:6px 9px;font-size:11px;" onclick="admPromoSet(\''+esc(x.code)+'\','+(x.active?'false':'true')+')">'+(x.active?'Pause':'Resume')+'</button>'
+        + '<button class="tk-btn o" style="padding:6px 9px;font-size:11px;color:#ff8a8a;" onclick="admPromoDel(\''+esc(x.code)+'\')">Delete</button></div></div>';
+    }).join('') : '<div class="tk-empty">No promo codes yet.</div>';
+    document.getElementById('admBody').innerHTML = h;
+  }catch(e){ document.getElementById('admBody').innerHTML = '<div class="tk-empty">'+esc(e.message)+'<br><br>If it says a table is missing, run the promo SQL step first.</div>'; }
+}
+async function admPromoCreate(){
+  const g = id=>((document.getElementById(id)||{}).value||'').trim();
+  const code = g('pmCode').toUpperCase(), coins = parseInt(g('pmCoins'),10), max = parseInt(g('pmMax'),10), days = g('pmDays');
+  if(!code || !coins || !max){ warnPop('Fill the code, the coins and the number of people.'); return; }
+  const tot = coins*max;
+  if(!(await appConfirm('Create '+code+'?\n\n'+admNum(coins)+' coins for each of up to '+admNum(max)+' people.\nMost you can give away: '+admNum(tot)+' coins ('+admUsd(tot)+').','Create','Cancel','New promo code','🎁'))) return;
+  try{ await api('promoCreate', { code, coins, max, days }, ADMIN_PROMO_URL); }catch(e){ warnPop(e.message); return; }
+  appDialog({title:'Code created', text:code+' is live. Share it with your members.', icon:OKBIG});
+  admPromo();
+}
+async function admPromoSet(code, active){
+  try{ await api('promoSet', { code, active }, ADMIN_PROMO_URL); }catch(e){ warnPop(e.message); }
+  admPromo();
+}
+async function admPromoDel(code){
+  if(!(await appConfirm('Delete the code '+code+'? People who already used it keep their coins.','Delete','Cancel','Delete code','🗑️'))) return;
+  try{ await api('promoDelete', { code }, ADMIN_PROMO_URL); }catch(e){ warnPop(e.message); }
+  admPromo();
+}
 async function admCountries(){
   admShell('<div class="tk-empty">Loading...</div>');
   try{
@@ -4022,7 +4084,7 @@ async function admCoins(i){
   try{ const r = await api('userAdjust', { id:u.id, amount, reason }, ADMIN_URL); alert('Done. New balance: '+r.balance); }catch(e){ alert(e.message); }
   admUsers(u.id);
 }
-const KIND_NAMES = {mt_ad:'Monetag ads',mining:'Mining',ad_reward:'Ad rewards',giga_ad:'GigaPub ads',ag_ad:'AdsGram ads',rich_ad:'RichAds',login_bonus:'Login bonus',game:'Games',task:'Tasks',ref_join:'Referral (join)',admin_adjust:'Owner adjustment',withdraw:'Withdrawal',withdraw_refund:'Withdrawal refund',ref_clawback:'Referral taken back',ref_withdraw:'Referral withdrawal bonus',welcome:'Welcome bonus',agmine_ad:'Chest Rush ads',mt_row:'Monetag ads'};
+const KIND_NAMES = {mt_ad:'Monetag ads',mining:'Mining',ad_reward:'Ad rewards',giga_ad:'GigaPub ads',ag_ad:'AdsGram ads',rich_ad:'RichAds',login_bonus:'Login bonus',game:'Games',task:'Tasks',ref_join:'Referral (join)',admin_adjust:'Owner adjustment',withdraw:'Withdrawal',withdraw_refund:'Withdrawal refund',ref_clawback:'Referral taken back',ref_withdraw:'Referral withdrawal bonus',welcome:'Welcome bonus',promo:'Promo codes',agmine_ad:'Chest Rush ads',mt_row:'Monetag ads'};
 async function admActivity(i){
   const u = ADM.rows[i]; if(!u) return;
   const today = new Date().toISOString().slice(0,10);
@@ -4158,6 +4220,7 @@ function showTab(tab){
 function goWithdraw(){ showTab('profile'); setTimeout(()=>{ const e = document.getElementById('wdSection'); if(e) e.scrollIntoView({behavior:'smooth'}); }, 80); }
 function copyRef(){
   const link = myRefLink();
+  if(!link){ warnPop(REF_NEED_TG); return; }
   const done = ()=>{ const b = document.getElementById('refCopyBtn'); if(b){ b.innerHTML = OKB+'Copied!'; setTimeout(()=>{ b.textContent = '📋 Copy link'; }, 1800); } };
   try{ navigator.clipboard.writeText(link).then(done, ()=>fallbackCopy(link, done)); }catch(e){ fallbackCopy(link, done); }
 }
@@ -4167,6 +4230,7 @@ function fallbackCopy(text, done){
   document.body.removeChild(t);
 }
 function shareRef(){
+  if(!myRefLink()){ warnPop(REF_NEED_TG); return; }
   const text = 'Watch ads, play games and earn coins on MineEarn! Join with my link:';
   const url = 'https://t.me/share/url?url=' + encodeURIComponent(myRefLink()) + '&text=' + encodeURIComponent(text);
   try{ window.Telegram.WebApp.openTelegramLink(url); }catch(e){ window.open(url, '_blank'); }
@@ -4174,14 +4238,15 @@ function shareRef(){
 async function refJoinOnce(){
   try{
     const sp = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initDataUnsafe && window.Telegram.WebApp.initDataUnsafe.start_param;
-    if(!sp || !/^[0-9]{5,15}$/.test(sp) || sp === TG_ID) return;
-    if(localStorage.getItem('refTried:'+TG_ID) === sp) return;
+    const me = realTgId();
+    if(!me || !sp || !/^[0-9]{5,15}$/.test(sp) || sp === me) return;
+    if(localStorage.getItem('refTried:'+me) === sp) return;
     await api('refJoin', { code: sp }, REF_URL);
-    localStorage.setItem('refTried:'+TG_ID, sp);
+    localStorage.setItem('refTried:'+me, sp);
   }catch(e){}
 }
 async function renderRefInfo(){
-  const l = document.getElementById('refLink'); if(l) l.textContent = myRefLink();
+  const l = document.getElementById('refLink'); if(l) l.textContent = myRefLink() || 'Reopen the app from Telegram';
   try{
     const r = await api('refInfo', {}, REF_URL);
     document.getElementById('refInvited').textContent = r.invited;
@@ -4784,7 +4849,13 @@ async function startApp(){
       <div class="linkrows">
         <div class="linkrow" onclick="openSh('shWd')"><span>💸 Withdrawal history</span><i>›</i></div>
         <div class="linkrow" onclick="openEarnHist()"><span>📜 Earning history</span><i>›</i></div>
+        <div class="linkrow" onclick="openSh('shPromo');"><span>🎁 Promo code</span><i>›</i></div>
       </div>
+      <div class="shs shsrc" id="shPromo" onclick="shBg(event,this)"><div class="esh"><div class="esh-top"><b>🎁 Promo code</b><button onclick="closeSh('shPromo')">✕</button></div><div class="esh-body">
+        <div class="form-group"><label class="form-label">Enter your code</label><input type="text" id="promoCode" class="form-input" maxlength="24" autocomplete="off" autocapitalize="characters" placeholder="e.g. WELCOME500"></div>
+        <button class="action btn-collect" id="promoBtn" onclick="redeemPromo()">🎁 Redeem</button>
+        <div class="task-sub" style="margin-top:10px;">Each code can be used once per person, while it is still available.</div>
+      </div></div></div>
       <div class="shs shsrc" id="shWd" onclick="shBg(event,this)"><div class="esh"><div class="esh-top"><b>💸 Withdrawal history</b><button onclick="closeSh('shWd')">✕</button></div><div class="esh-body"><div id="wdHistory"></div></div></div></div>
       <div class="shs shsrc" id="shInvite" onclick="shBg(event,this)"><div class="esh"><div class="esh-top"><b>👥 Invite &amp; earn</b><button onclick="closeSh('shInvite')">✕</button></div><div class="esh-body">
       <div class="invite-card">
